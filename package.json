@@ -1,0 +1,59 @@
+{
+  "name": "cursor-magpie-commit-settings",
+  "displayName": "Magpie 提交设置",
+  "description": "在 Cursor 中编辑、备份和恢复 Magpie Bridge 的 Git 提交模型与提示词。",
+  "version": "0.2.0",
+  "publisher": "local-magpie",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IvanYue/cursor-commit-settings.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "icon": "media/icon.png",
+  "main": "./src/extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "magpieCommitSettings.open",
+        "title": "打开 Git 提交设置",
+        "category": "Magpie",
+        "icon": {
+          "light": "media/commit-light.svg",
+          "dark": "media/commit-dark.svg"
+        }
+      }
+    ],
+    "menus": {
+      "scm/title": [
+        {
+          "command": "magpieCommitSettings.open",
+          "group": "navigation@90"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Magpie 提交设置",
+      "properties": {
+        "magpieCommitSettings.databasePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "桥接数据库的绝对路径。留空时，使用本机用户目录下的 .config/magpie-cursor-bridge/data/bridge.db。"
+        }
+      }
+    }
+  }
+}
