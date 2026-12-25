@@ -8,7 +8,7 @@ const vscode = require('vscode');
 const { loadSettings, saveSetting, backupSettings, restoreSettings } = require('./database');
 
 const command = 'magpieCommitSettings.open';
-const title = 'Magpie 提交设置';
+const title = 'cursor-commit-settings';
 const defaultBridgeRoot = path.join(os.homedir(), '.config', 'magpie-cursor-bridge');
 const defaultDatabasePath = path.join(defaultBridgeRoot, 'data', 'bridge.db');
 const backupPath = path.join(os.homedir(), '.config', 'magpie-commit-settings', 'backups.db');

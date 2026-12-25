@@ -1,11 +1,11 @@
-# Magpie 提交设置
+# cursor-commit-settings
 
-在 macOS 的 Cursor 里编辑、备份和恢复 Magpie Cursor Bridge 的 Git 提交模型与提示词。
+本扩展配合 Magpie 及其 Cursor 插件 [`magpie-agent-cursor-bridge`](https://github.com/932633145/magpie-agent-cursor-bridge) 使用，可在 macOS 的 Cursor 里编辑、备份和恢复 Git 提交模型与提示词。
 
 ## 使用
 
 1. 在 Cursor 的扩展视图菜单选择「从 VSIX 安装」，选中扩展包。
-2. 按 `⌘⇧P`，执行「Magpie：打开 Git 提交设置」。也可以点击「源代码管理」工具栏的提交设置图标。
+2. 按 `⌘⇧P`，执行「cursor-commit-settings：打开 Git 提交设置」。也可以点击「源代码管理」工具栏的提交设置图标。
 3. 从桥接目录选择模型并点击「保存模型」。可以通过选项里的 Magpie 路由区分同名模型。
 4. 编辑「提交提示词」，再点击「保存提示词」。清空后保存可使用桥接内置模板。
 5. 回到「源代码管理」，点击 Cursor 原有的「生成提交信息」。
@@ -19,3 +19,7 @@ Cursor 或桥接更新后，如果提交设置被重置，打开面板点击「�
 扩展将备份存放在 `~/.config/magpie-commit-settings/backups.db`。默认桥接数据库在 `~/.config/magpie-cursor-bridge/data/bridge.db`。如果桥接数据库在其他位置，可以在扩展的用户设置里填写 `magpieCommitSettings.databasePath`。每个数据库路径有独立的备份。
 
 桥接使用轻量模式时，当前进程的设置保存在内存中。切回默认模式后即可使用面板保存到磁盘的设置。
+
+## 升级
+
+项目名称已统一为 `cursor-commit-settings`。旧包 ID 为 `local-magpie.cursor-magpie-commit-settings`，新包 ID 为 `local-magpie.cursor-commit-settings`。安装新包前，请先在 Cursor 扩展视图卸载旧包。已有提交设置备份继续使用原目录。

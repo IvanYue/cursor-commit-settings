@@ -1,8 +1,8 @@
 {
-  "name": "cursor-magpie-commit-settings",
-  "displayName": "Magpie 提交设置",
-  "description": "在 Cursor 中编辑、备份和恢复 Magpie Bridge 的 Git 提交模型与提示词。",
-  "version": "0.2.0",
+  "name": "cursor-commit-settings",
+  "displayName": "cursor-commit-settings",
+  "description": "配合 Magpie 及其插件 magpie-agent-cursor-bridge 使用，在 Cursor 中编辑、备份和恢复 Git 提交模型与提示词。",
+  "version": "0.2.1",
   "publisher": "local-magpie",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
       {
         "command": "magpieCommitSettings.open",
         "title": "打开 Git 提交设置",
-        "category": "Magpie",
+        "category": "cursor-commit-settings",
         "icon": {
           "light": "media/commit-light.svg",
           "dark": "media/commit-dark.svg"
@@ -45,7 +45,7 @@
       ]
     },
     "configuration": {
-      "title": "Magpie 提交设置",
+      "title": "cursor-commit-settings",
       "properties": {
         "magpieCommitSettings.databasePath": {
           "type": "string",
