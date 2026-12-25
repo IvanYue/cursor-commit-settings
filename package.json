@@ -1,8 +1,8 @@
 {
   "name": "cursor-commit-settings",
   "displayName": "cursor-commit-settings",
-  "description": "配合 Magpie 及其插件 magpie-agent-cursor-bridge 使用，在 Cursor 中编辑、备份和恢复 Git 提交模型与提示词。",
-  "version": "0.2.1",
+  "description": "配合 Magpie 及其插件 magpie-agent-cursor-bridge 使用，在 macOS 与 Windows x64 的 Cursor 中编辑、备份和恢复 Git 提交模型与提示词。",
+  "version": "0.3.0",
   "publisher": "local-magpie",
   "repository": {
     "type": "git",
@@ -51,7 +51,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "桥接数据库的绝对路径。留空时，使用本机用户目录下的 .config/magpie-cursor-bridge/data/bridge.db。"
+          "description": "桥接数据库的绝对路径。留空时，使用用户目录下的 .config/magpie-cursor-bridge/data/bridge.db（macOS 与 Windows 相同）。"
         }
       }
     }

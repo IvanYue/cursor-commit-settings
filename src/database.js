@@ -1,9 +1,17 @@
 'use strict';
 
 const { execFile } = require('node:child_process');
+const { existsSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+
+let DatabaseSync;
+try {
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch (error) {
+  if (error.code !== 'ERR_UNKNOWN_BUILTIN_MODULE' && error.code !== 'MODULE_NOT_FOUND') throw error;
+}
 
 const defaultSettings = "json_object('model_id', '', 'prompt', '', 'prompt_locale', 'zh-CN')";
 const hasSettings = `COALESCE(json_extract(current.value_json, '$.model_id'), '') <> ''
@@ -17,14 +25,15 @@ const currentSettings = `(
   ), ${defaultSettings}) AS value_json
 ) AS current`;
 
-function sqliteError(error, stderr) {
-  if (error.code === 'ENOENT') return new Error('找不到 macOS 自带的 /usr/bin/sqlite3。');
-  if (error.killed) return new Error('读取或写入桥接数据库超时，请稍后重试。');
-  if (/database is (locked|busy)/i.test(stderr)) return new Error('桥接数据库正在使用，请稍后重试。');
-  if (/unable to open database file/i.test(stderr)) return new Error('无法打开桥接数据库，请确认 Magpie Cursor Bridge 已初始化。');
-  if (/no such (table|column)/i.test(stderr)) return new Error('此数据库缺少桥接配置表或字段，请检查桥接版本。');
-  if (/malformed json/i.test(stderr)) return new Error('当前提交设置的 JSON 格式有误。');
-  if (/readonly database/i.test(stderr)) return new Error('桥接数据库为只读，无法保存提交设置。');
+function sqliteError(error, details = '') {
+  const message = details || error?.message || '';
+  if (error?.code === 'ENOENT') return new Error('当前 Cursor 未提供内置 SQLite，也未找到 sqlite3 命令行工具。请升级 Cursor。');
+  if (error?.killed) return new Error('读取或写入桥接数据库超时，请稍后重试。');
+  if (/database is (locked|busy)/i.test(message)) return new Error('桥接数据库正在使用，请稍后重试。');
+  if (/unable to open database file/i.test(message)) return new Error('无法打开桥接数据库，请确认 Magpie Cursor Bridge 已初始化。');
+  if (/no such (table|column)/i.test(message)) return new Error('此数据库缺少桥接配置表或字段，请检查桥接版本。');
+  if (/malformed json/i.test(message)) return new Error('当前提交设置的 JSON 格式有误。');
+  if (/readonly database/i.test(message)) return new Error('桥接数据库为只读，无法保存提交设置。');
   return new Error('无法读写桥接数据库，请检查数据库权限和完整性。');
 }
 
@@ -34,17 +43,53 @@ function databaseUri(filename, mode) {
   return url.href;
 }
 
-function query(databasePath, sql, writable = false) {
+function sqliteCliPath() {
+  return process.platform === 'darwin' && existsSync('/usr/bin/sqlite3') ? '/usr/bin/sqlite3' : 'sqlite3';
+}
+
+function runNodeQuery(databasePath, setupSql, selectSql, options) {
+  if (!existsSync(databasePath)) {
+    throw new Error('无法打开桥接数据库，请确认 Magpie Cursor Bridge 已初始化。');
+  }
+  let database;
+  let row;
+  try {
+    database = new DatabaseSync(databasePath, {
+      readOnly: !(options.writable || options.attachWritable),
+    });
+    database.exec('PRAGMA busy_timeout = 3000; PRAGMA trusted_schema = OFF;');
+    database.exec(setupSql);
+    row = database.prepare(selectSql).get();
+    database.exec('COMMIT;');
+  } catch (error) {
+    try {
+      database?.exec('ROLLBACK;');
+    } catch {
+      // 未进入事务或事务已结束时，ROLLBACK 会失败，保留原始错误。
+    }
+    throw sqliteError(error, error.message);
+  } finally {
+    database?.close();
+  }
+  if (!row) throw new Error('无法读取桥接数据库的查询结果。');
+  return row;
+}
+
+function runCliQuery(databasePath, setupSql, selectSql, options) {
   return new Promise((resolve, reject) => {
-    const args = ['-batch', '-bail', '-init', '/dev/null', '-json', databaseUri(databasePath, writable ? 'rw' : 'ro')];
-    const options = { encoding: 'utf8', timeout: 12000, maxBuffer: 8 * 1024 * 1024 };
-    const child = execFile('/usr/bin/sqlite3', args, options, (error, stdout, stderr) => {
+    const initFile = process.platform === 'win32' ? 'NUL' : '/dev/null';
+    const args = ['-batch', '-bail', '-init', initFile, '-json', databaseUri(databasePath, options.writable ? 'rw' : 'ro')];
+    const execOptions = { encoding: 'utf8', timeout: 12000, maxBuffer: 8 * 1024 * 1024 };
+    const sql = `${setupSql}\n${selectSql}\nCOMMIT;`;
+    const child = execFile(sqliteCliPath(), args, execOptions, (error, stdout, stderr) => {
       if (error) {
         reject(sqliteError(error, stderr));
         return;
       }
       try {
-        resolve(JSON.parse(stdout)[0]);
+        const rows = JSON.parse(stdout);
+        if (!Array.isArray(rows) || !rows[0]) throw new TypeError();
+        resolve(rows[0]);
       } catch {
         reject(new Error('无法读取桥接数据库的查询结果。'));
       }
@@ -53,6 +98,11 @@ function query(databasePath, sql, writable = false) {
     child.stdin.on('error', () => {});
     child.stdin.end(`.timeout 3000\nPRAGMA trusted_schema = OFF;\n${sql}\n`);
   });
+}
+
+async function query(databasePath, setupSql, selectSql, options = {}) {
+  if (DatabaseSync) return runNodeQuery(databasePath, setupSql, selectSql, options);
+  return runCliQuery(databasePath, setupSql, selectSql, options);
 }
 
 // 将用户输入编码为 SQL 文本值。换行、引号和 SQLite 点命令都只进入字段。
@@ -149,10 +199,10 @@ async function loadSettings(databasePath, backupPath) {
       )) AS models${backupPath ? `, ${backupInfo(databasePath)}` : ''};
   `;
   // 初次打开时备份现有设置。之后读取数据库不会用重置后的值覆盖备份。
-  const sql = backupPath
-    ? `${await openBackup(backupPath)} ${snapshot(databasePath, 'DO NOTHING', hasSettings)} ${read} COMMIT;`
-    : read;
-  const row = await query(databasePath, sql);
+  const setup = backupPath
+    ? `${await openBackup(backupPath)} ${snapshot(databasePath, 'DO NOTHING', hasSettings)}`
+    : 'BEGIN;';
+  const row = await query(databasePath, setup, read, { attachWritable: Boolean(backupPath) });
   try {
     const stored = JSON.parse(row.settings);
     if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new TypeError();
@@ -193,16 +243,18 @@ async function saveSetting(databasePath, field, value, previousValue, backupPath
     '(SELECT updated FROM setting_change) = 1',
   );
   // 校验原值与模型后写入，同一次保存只替换备份中的对应字段。
-  const result = await query(databasePath, `
+  const setup = `
     ${backupPath ? await openBackup(backupPath) : 'BEGIN IMMEDIATE;'}
     ${settings}
     ${backupPath ? `
       CREATE TEMP TABLE setting_change AS SELECT changes() AS updated;
       ${saveBackup}
-      SELECT updated, ${modelAvailable} AS modelAvailable, ${backupInfo(databasePath)} FROM setting_change;
-    ` : `SELECT changes() AS updated, ${modelAvailable} AS modelAvailable;`}
-    COMMIT;
-  `, true);
+    ` : ''}
+  `;
+  const select = backupPath
+    ? `SELECT updated, ${modelAvailable} AS modelAvailable, ${backupInfo(databasePath)} FROM setting_change;`
+    : `SELECT changes() AS updated, ${modelAvailable} AS modelAvailable;`;
+  const result = await query(databasePath, setup, select, { writable: true });
   if (!result.modelAvailable) throw new Error('所选模型已不在桥接目录中，请刷新后重新选择。');
   if (result.updated !== 1) throw new Error('这个字段已被其他窗口修改，请刷新后再保存。');
   if (backupPath) return parseBackup(result);
@@ -211,15 +263,19 @@ async function saveSetting(databasePath, field, value, previousValue, backupPath
 async function backupSettings(databasePath, backupPath, previous) {
   const backupTime = previous.backup?.savedAt;
   const expectedTime = Number.isSafeInteger(backupTime) ? backupTime : 'NULL';
-  const result = await query(databasePath, `
+  const setup = `
     ${await openBackup(backupPath)}
     ${snapshot(databasePath, `DO UPDATE SET ${snapshotFields}`, `
       (${hasSettings}) AND (${settingsMatch(previous)})
       AND ${backupValue(databasePath, 'saved_at_ms')} IS ${expectedTime}
     `)}
-    SELECT changes() AS saved, ${backupInfo(databasePath)};
-    COMMIT;
-  `);
+  `;
+  const result = await query(
+    databasePath,
+    setup,
+    `SELECT changes() AS saved, ${backupInfo(databasePath)};`,
+    { writable: true },
+  );
   if (result.saved !== 1) throw new Error('当前设置或本地备份已变更，请重新读取后再备份。');
   return parseBackup(result);
 }
@@ -228,7 +284,7 @@ async function restoreSettings(databasePath, backupPath, previous) {
   const backupTime = previous.backup?.savedAt;
   if (!Number.isSafeInteger(backupTime)) throw new Error('当前桥接数据库还没有本地备份。');
   // 模型哈希随引擎重建可能变化。优先使用原记录，再按精确且唯一的路由查找。
-  const result = await query(databasePath, `
+  const setup = `
     ${attachBackup(backupPath, 'ro')}
     BEGIN IMMEDIATE;
     CREATE TEMP TABLE restore_selection AS
@@ -251,10 +307,12 @@ async function restoreSettings(databasePath, backupPath, previous) {
         COALESCE(selected.resolved_id, json_extract(current.value_json, '$.model_id'), ''),
         '$.prompt', selected.prompt, '$.prompt_locale', selected.prompt_locale)
     `, settingsMatch(previous), 'CROSS JOIN restore_selection AS selected')}
+  `;
+  const select = `
     SELECT changes() AS restored, EXISTS(SELECT 1 FROM restore_selection) AS found,
       EXISTS(SELECT 1 FROM restore_selection WHERE resolved_id IS NOT NULL) AS modelAvailable;
-    COMMIT;
-  `, true);
+  `;
+  const result = await query(databasePath, setup, select, { writable: true });
   if (!result.found) throw new Error('本地备份已变更，请重新读取后恢复。');
   if (result.restored !== 1) throw new Error('提交设置已被其他窗口修改，请重新读取后恢复。');
   return { restoredModel: Boolean(result.modelAvailable) };

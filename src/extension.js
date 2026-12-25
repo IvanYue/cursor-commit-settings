@@ -38,8 +38,8 @@ async function bridgeUsesMemory(file) {
 function activate(context) {
   let panel;
   context.subscriptions.push(vscode.commands.registerCommand(command, () => {
-    if (process.platform !== 'darwin') {
-      return vscode.window.showErrorMessage('此版本使用 macOS 自带的 SQLite，请在 macOS 上打开。');
+    if (process.platform !== 'darwin' && process.platform !== 'win32') {
+      return vscode.window.showErrorMessage('仅支持 macOS 与 Windows 上的 Cursor。');
     }
     if (panel) {
       panel.reveal();
